@@ -16,6 +16,7 @@ import io.quarkus.maven.it.verifier.RunningInvoker;
 /**
  * Checks that modules using {@code quarkus-data-hibernate} compiled with the plain {@code hibernate-processor} fail
  * before the Java compiler runs, since the repositories it generates are not compatible with Quarkus Data.
+ * Repositories supplied by another Jakarta Data provider should still package successfully.
  */
 class DataProcessorCheckIT extends MojoTestBase {
 
@@ -49,6 +50,21 @@ class DataProcessorCheckIT extends MojoTestBase {
         assertThat(new File(testDir, "target/classes/org/acme/Hello.class")).exists();
         // the marker checked by the application build
         assertThat(new File(testDir, "target/classes/META-INF/quarkus-data-processor.marker")).exists();
+    }
+
+    @Test
+    void packagesWithJNoSQL() throws MavenInvocationException, IOException, InterruptedException {
+        final File testDir = initProject("projects/data-processor-jnosql");
+        final RunningInvoker running = new RunningInvoker(testDir, false);
+        final MavenProcessInvocationResult result = running.execute(
+                List.of("clean", "package", "-Dquarkus.analytics.disabled=true"), Map.of());
+        final int exitCode = result.getProcess().waitFor();
+
+        // Each module uses its own provider's annotation processor.
+        assertThat(new File(testDir, "nosql/target/classes/org/acme/nosql/CustomerRepositoryLiteDocument.class")).isFile();
+        assertThat(new File(testDir, "app/target/classes/org/acme/sql/_Book$_Repository.class")).isFile();
+        assertThat(exitCode).withFailMessage("Packaging failed.%n%s", running.log()).isZero();
+        assertThat(new File(testDir, "app/target/quarkus-app/quarkus-run.jar")).isFile();
     }
 
     @Test
